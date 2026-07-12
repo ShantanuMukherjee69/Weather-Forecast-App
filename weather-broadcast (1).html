@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Weather Broadcast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-night:   #0B1026;
+    --dawn-coral:  #FF8C69;
+    --day-azure:   #4A90E2;
+    --dusk-amber:  #E8871E;
+    --storm-slate: #3E4C59;
+    --signal-gold: #F2C14E;
+    --glass:       rgba(255,255,255,0.08);
+    --glass-brd:   rgba(255,255,255,0.16);
+    --ink:         #EDEFF7;
+    --ink-dim:     rgba(237,239,247,0.62);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden;}
+  body{
+    font-family:'Inter', sans-serif;
+    color:var(--ink);
+    background:#000;
+  }
+  #sky{position:fixed; inset:0; width:100%; height:100%; display:block;}
+
+  .scrim{
+    position:fixed; inset:0;
+    background:linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.45) 100%);
+    pointer-events:none;
+  }
+
+  .panel{
+    position:fixed;
+    background:var(--glass);
+    border:1px solid var(--glass-brd);
+    backdrop-filter:blur(18px) saturate(140%);
+    -webkit-backdrop-filter:blur(18px) saturate(140%);
+    border-radius:16px;
+  }
+
+  /* top-left readout */
+  .readout{
+    top:24px; left:24px;
+    padding:18px 22px;
+    max-width:280px;
+  }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.14em;
+    color:var(--signal-gold);
+    display:flex; align-items:center; gap:8px;
+    margin-bottom:10px;
+  }
+  .dot{width:6px; height:6px; border-radius:50%; background:var(--signal-gold); box-shadow:0 0 8px var(--signal-gold); animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+  .clock{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:38px;
+    font-weight:500;
+    line-height:1;
+    letter-spacing:0.01em;
+  }
+  .date{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--ink-dim);
+    margin-top:8px;
+  }
+  .loc{
+    font-size:12px;
+    color:var(--ink-dim);
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid var(--glass-brd);
+  }
+  .loc-search{
+    margin-top:10px;
+    display:flex;
+    gap:6px;
+  }
+  .loc-search input{
+    flex:1;
+    min-width:0;
+    font-family:'Inter', sans-serif;
+    font-size:12.5px;
+    color:var(--ink);
+    background:rgba(255,255,255,0.06);
+    border:1px solid var(--glass-brd);
+    border-radius:8px;
+    padding:8px 10px;
+    outline:none;
+  }
+  .loc-search input::placeholder{ color:rgba(237,239,247,0.4); }
+  .loc-search input:focus{ border-color:var(--signal-gold); }
+  .loc-search button{
+    font-family:'Inter', sans-serif;
+    font-size:14px;
+    font-weight:600;
+    color:var(--ink-night);
+    background:var(--signal-gold);
+    border:none;
+    border-radius:8px;
+    width:32px;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+  .loc-search button:hover{ opacity:0.9; }
+  .loc-suggestions{
+    margin-top:6px;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+  .loc-suggestions .sugg{
+    font-size:12px;
+    color:var(--ink-dim);
+    background:rgba(255,255,255,0.04);
+    border:1px solid transparent;
+    border-radius:6px;
+    padding:6px 8px;
+    cursor:pointer;
+    text-align:left;
+  }
+  .loc-suggestions .sugg:hover{
+    color:var(--ink);
+    background:rgba(255,255,255,0.09);
+    border-color:var(--glass-brd);
+  }
+  .loc-suggestions .sugg-empty{
+    font-size:11.5px;
+    color:rgba(237,239,247,0.45);
+    padding:4px 2px;
+  }
+  .loc-reset{
+    margin-top:8px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    letter-spacing:0.04em;
+    color:var(--ink-dim);
+    background:none;
+    border:none;
+    border-bottom:1px dotted var(--glass-brd);
+    padding:0 0 1px 0;
+    cursor:pointer;
+    display:none;
+  }
+  .loc-reset:hover{ color:var(--signal-gold); }
+  .loc-reset.show{ display:inline-block; }
+
+  /* top-right condition */
+  .condition{
+    top:24px; right:24px;
+    padding:18px 24px;
+    text-align:right;
+    max-width:260px;
+  }
+  .temp{
+    font-family:'Fraunces', serif;
+    font-size:56px;
+    font-weight:500;
+    line-height:1;
+  }
+  .cond-label{
+    font-size:13px;
+    color:var(--ink-dim);
+    margin-top:6px;
+    text-transform:capitalize;
+  }
+  .sun-times{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--ink-dim);
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid var(--glass-brd);
+    display:flex; gap:14px; justify-content:flex-end;
+  }
+
+  /* bottom dock */
+  .dock{
+    left:50%; bottom:24px; transform:translateX(-50%);
+    padding:14px 18px;
+    display:flex; align-items:center; gap:10px;
+    flex-wrap:wrap;
+    justify-content:center;
+    max-width:min(680px, calc(100vw - 32px));
+  }
+  .chip{
+    font-family:'Inter', sans-serif;
+    font-size:12.5px;
+    font-weight:500;
+    color:var(--ink-dim);
+    background:rgba(255,255,255,0.05);
+    border:1px solid var(--glass-brd);
+    padding:9px 14px;
+    border-radius:999px;
+    cursor:pointer;
+    transition:all 0.2s ease;
+    white-space:nowrap;
+  }
+  .chip:hover{ color:var(--ink); background:rgba(255,255,255,0.1); }
+  .chip.active{
+    color:var(--ink-night);
+    background:var(--signal-gold);
+    border-color:var(--signal-gold);
+  }
+  .onair{
+    font-family:'Inter', sans-serif;
+    font-weight:600;
+    font-size:13px;
+    color:var(--ink-night);
+    background:var(--signal-gold);
+    border:none;
+    padding:11px 18px;
+    border-radius:999px;
+    cursor:pointer;
+    display:flex; align-items:center; gap:8px;
+    transition:transform 0.15s ease;
+  }
+  .onair:hover{ transform:scale(1.04); }
+  .onair:active{ transform:scale(0.97); }
+  .wave{ display:flex; align-items:center; gap:2px; height:14px; }
+  .wave span{
+    width:2.5px; background:var(--ink-night); border-radius:2px; height:4px;
+    animation:none;
+  }
+  .onair.speaking .wave span{ animation:bar 0.8s ease-in-out infinite; }
+  .wave span:nth-child(1){animation-delay:0s;}
+  .wave span:nth-child(2){animation-delay:0.15s;}
+  .wave span:nth-child(3){animation-delay:0.3s;}
+  .wave span:nth-child(4){animation-delay:0.45s;}
+  @keyframes bar{ 0%,100%{height:4px;} 50%{height:13px;} }
+
+  /* transcript */
+  .transcript{
+    position:fixed;
+    left:50%; bottom:88px; transform:translateX(-50%);
+    max-width:min(520px, calc(100vw - 48px));
+    padding:14px 18px;
+    font-size:13px;
+    line-height:1.5;
+    color:var(--ink);
+    text-align:center;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.3s ease;
+  }
+  .transcript.show{ opacity:1; }
+
+  .note{
+    position:fixed; left:24px; bottom:24px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    color:var(--ink-dim);
+    max-width:220px;
+    display:none;
+  }
+  @media (min-width: 900px){
+    .note{ display:block; bottom: 100px; }
+  }
+
+  @media (max-width: 640px){
+    .readout, .condition{ max-width:calc(50vw - 32px); padding:12px 14px; }
+    .clock{ font-size:24px; }
+    .temp{ font-size:36px; }
+    .sun-times{ display:none; }
+    .dock{ gap:6px; padding:10px 12px; }
+    .chip{ padding:7px 10px; font-size:11px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .dot{ animation:none; }
+    .wave span{ animation:none !important; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sky"></canvas>
+<div class="scrim"></div>
+
+<div class="panel readout">
+  <div class="eyebrow"><span class="dot"></span>LIVE BROADCAST</div>
+  <div class="clock" id="clock">--:--:--</div>
+  <div class="date" id="date">-- --- ----</div>
+  <div class="loc" id="loc">Locating you…</div>
+  <div class="loc-search">
+    <input type="text" id="locInput" placeholder="Search a city…" autocomplete="off">
+    <button id="locSearchBtn" aria-label="Search location">→</button>
+  </div>
+  <div class="loc-suggestions" id="locSuggestions"></div>
+  <button class="loc-reset" id="locReset">Use my location</button>
+</div>
+
+<div class="panel condition">
+  <div class="temp" id="temp">--°</div>
+  <div class="cond-label" id="condLabel">awaiting signal</div>
+  <div class="sun-times"><span id="sunrise">↑ --:--</span><span id="sunset">↓ --:--</span></div>
+</div>
+
+<div class="transcript panel" id="transcript"></div>
+
+<div class="panel dock">
+  <button class="chip active" data-mode="auto">Auto</button>
+  <button class="chip" data-mode="clear">Clear</button>
+  <button class="chip" data-mode="clouds">Clouds</button>
+  <button class="chip" data-mode="rain">Rain</button>
+  <button class="chip" data-mode="snow">Snow</button>
+  <button class="chip" data-mode="storm">Storm</button>
+  <button class="onair" id="onair">
+    <div class="wave"><span></span><span></span><span></span><span></span></div>
+    <span id="onairLabel">ON AIR — Play Forecast</span>
+  </button>
+</div>
+
+<div class="note">Sky reflects your real local time. Allow location for live conditions; otherwise this runs in demo mode.</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- state ---------- */
+  const state = {
+    mode: 'auto',            // user override, or 'auto'
+    fetched: 'clear',        // condition from API
+    tempC: null,
+    sunrise: 6,              // hours, decimal, local
+    sunset: 18,
+    liveDataOk: false,
+    locationLabel: 'Demo mode',
+  };
+
+  function activeCondition(){
+    return state.mode === 'auto' ? state.fetched : state.mode;
+  }
+
+  /* ---------- clock ---------- */
+  const clockEl = document.getElementById('clock');
+  const dateEl = document.getElementById('date');
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+  function pad(n){ return n.toString().padStart(2,'0'); }
+
+  function updateClock(){
+    const now = new Date();
+    clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    dateEl.textContent = `${dayNames[now.getDay()]}, ${now.getDate()} ${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  function hourFraction(){
+    const now = new Date();
+    return now.getHours() + now.getMinutes()/60 + now.getSeconds()/3600;
+  }
+
+  function fmtHour(h){
+    const hh = Math.floor(h);
+    const mm = Math.round((h-hh)*60);
+    return `${pad(hh)}:${pad(mm)}`;
+  }
+
+  /* ---------- geolocation + weather fetch ---------- */
+  const locEl = document.getElementById('loc');
+  const tempEl = document.getElementById('temp');
+  const condLabelEl = document.getElementById('condLabel');
+  const sunriseEl = document.getElementById('sunrise');
+  const sunsetEl = document.getElementById('sunset');
+
+  const codeMap = (code) => {
+    if(code === 0) return 'clear';
+    if([1,2,3].includes(code)) return 'clouds';
+    if([45,48].includes(code)) return 'clouds';
+    if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) return 'rain';
+    if([71,73,75,77,85,86].includes(code)) return 'snow';
+    if([95,96,99].includes(code)) return 'storm';
+    return 'clear';
+  };
+
+  function setDemoMode(reason){
+    state.liveDataOk = false;
+    locEl.textContent = reason || 'Demo mode — enable location for live data';
+    tempEl.textContent = '18°';
+    state.fetched = 'clear';
+    condLabelEl.textContent = 'clear (simulated)';
+    updateChipsUI();
+  }
+
+  async function fetchWeather(lat, lon, label){
+    try{
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=sunrise,sunset&timezone=auto`;
+      const res = await fetch(url);
+      if(!res.ok) throw new Error('bad response');
+      const data = await res.json();
+      const cw = data.current_weather;
+      state.tempC = Math.round(cw.temperature);
+      state.fetched = codeMap(cw.weathercode);
+      state.liveDataOk = true;
+
+      const sr = new Date(data.daily.sunrise[0]);
+      const ss = new Date(data.daily.sunset[0]);
+      state.sunrise = sr.getHours() + sr.getMinutes()/60;
+      state.sunset = ss.getHours() + ss.getMinutes()/60;
+
+      tempEl.textContent = `${state.tempC}°`;
+      sunriseEl.textContent = `↑ ${fmtHour(state.sunrise)}`;
+      sunsetEl.textContent = `↓ ${fmtHour(state.sunset)}`;
+      locEl.textContent = label || `${lat.toFixed(1)}°, ${lon.toFixed(1)}°`;
+      updateChipsUI();
+      return true;
+    } catch(e){
+      setDemoMode('Live data unavailable — demo mode');
+      return false;
+    }
+  }
+
+  function useMyLocation(){
+    locInput.value = '';
+    locSuggestions.innerHTML = '';
+    locReset.classList.remove('show');
+    locEl.textContent = 'Locating you…';
+    if('geolocation' in navigator){
+      navigator.geolocation.getCurrentPosition(
+        pos => fetchWeather(pos.coords.latitude, pos.coords.longitude, 'Your location'),
+        () => setDemoMode('Location denied — demo mode'),
+        { timeout: 8000 }
+      );
+    } else {
+      setDemoMode();
+    }
+  }
+
+  /* ---------- location search (Open-Meteo geocoding) ---------- */
+  const locInput = document.getElementById('locInput');
+  const locSearchBtn = document.getElementById('locSearchBtn');
+  const locSuggestions = document.getElementById('locSuggestions');
+  const locReset = document.getElementById('locReset');
+
+  let searchTimer = null;
+
+  useMyLocation();
+
+  async function searchCities(query){
+    if(!query || query.trim().length < 2){
+      locSuggestions.innerHTML = '';
+      return;
+    }
+    try{
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`;
+      const res = await fetch(url);
+      const data = await res.json();
+      renderSuggestions(data.results || []);
+    } catch(e){
+      locSuggestions.innerHTML = '<div class="sugg-empty">Search unavailable right now</div>';
+    }
+  }
+
+  function renderSuggestions(results){
+    if(!results.length){
+      locSuggestions.innerHTML = '<div class="sugg-empty">No matches found</div>';
+      return;
+    }
+    locSuggestions.innerHTML = '';
+    results.forEach(r => {
+      const el = document.createElement('div');
+      el.className = 'sugg';
+      const region = [r.admin1, r.country].filter(Boolean).join(', ');
+      el.textContent = region ? `${r.name} — ${region}` : r.name;
+      el.addEventListener('click', () => selectCity(r));
+      locSuggestions.appendChild(el);
+    });
+  }
+
+  async function selectCity(r){
+    locInput.value = r.name;
+    locSuggestions.innerHTML = '';
+    locEl.textContent = `Loading ${r.name}…`;
+    const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+    const ok = await fetchWeather(r.latitude, r.longitude, label);
+    locReset.classList.add('show');
+    if(!ok){ locReset.classList.remove('show'); }
+  }
+
+  locInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchCities(locInput.value), 350);
+  });
+
+  locInput.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      // pick first suggestion if present, else force a search
+      const first = locSuggestions.querySelector('.sugg');
+      if(first){ first.click(); }
+      else { searchCities(locInput.value); }
+    }
+  });
+
+  locSearchBtn.addEventListener('click', () => {
+    const first = locSuggestions.querySelector('.sugg');
+    if(first){ first.click(); }
+    else { searchCities(locInput.value); }
+  });
+
+  locReset.addEventListener('click', useMyLocation);
+
+  sunriseEl.textContent = `↑ ${fmtHour(state.sunrise)}`;
+  sunsetEl.textContent = `↓ ${fmtHour(state.sunset)}`;
+
+  /* ---------- chips ---------- */
+  const chips = Array.from(document.querySelectorAll('.chip'));
+  function updateChipsUI(){
+    chips.forEach(c => c.classList.toggle('active', c.dataset.mode === state.mode));
+    const cond = activeCondition();
+    condLabelEl.textContent = cond + (state.mode==='auto' ? (state.liveDataOk ? ' · live' : ' · demo') : ' · manual');
+  }
+  chips.forEach(c => c.addEventListener('click', () => {
+    state.mode = c.dataset.mode;
+    updateChipsUI();
+  }));
+  updateChipsUI();
+
+  /* ---------- canvas sky ---------- */
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d');
+  let W, H, DPR;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W*DPR; canvas.height = H*DPR;
+    canvas.style.width = W+'px'; canvas.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    initParticles();
+  }
+  window.addEventListener('resize', resize);
+
+  /* color interpolation helpers */
+  function hexToRgb(hex){
+    const v = hex.replace('#','');
+    return [parseInt(v.substr(0,2),16), parseInt(v.substr(2,2),16), parseInt(v.substr(4,2),16)];
+  }
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function mixColor(c1, c2, t){
+    const a = hexToRgb(c1), b = hexToRgb(c2);
+    return `rgb(${lerp(a[0],b[0],t)|0},${lerp(a[1],b[1],t)|0},${lerp(a[2],b[2],t)|0})`;
+  }
+
+  const PALETTE = {
+    night: '#0B1026',
+    dawn:  '#FF8C69',
+    day:   '#4A90E2',
+    dusk:  '#E8871E',
+    stormClr: '#3E4C59',
+  };
+
+  // returns {top, bottom, phase, sunY(0..1 where 0=high noon top,1=horizon), isDay, dayFrac}
+  function skyModel(){
+    const h = hourFraction();
+    const sr = state.sunrise, ss = state.sunset;
+    const transition = 1.0; // hours of dawn/dusk blend
+
+    let top, bottom, phase, dayFrac;
+
+    if(h < sr - transition || h > ss + transition){
+      // deep night
+      top = PALETTE.night; bottom = mixColor(PALETTE.night, '#1a2140', 0.6);
+      phase = 'night';
+      dayFrac = 0;
+    } else if(h < sr + transition){
+      // dawn transition
+      const t = (h - (sr - transition)) / (2*transition);
+      top = mixColor(PALETTE.night, PALETTE.day, Math.min(t*1.3,1));
+      bottom = mixColor(PALETTE.dawn, '#FFD1A6', Math.min(t,1));
+      phase = 'dawn';
+      dayFrac = Math.max(0, Math.min(1, t));
+    } else if(h < ss - transition){
+      // full day
+      top = PALETTE.day; bottom = mixColor(PALETTE.day, '#BEE3F8', 0.7);
+      phase = 'day';
+      dayFrac = 1;
+    } else if(h < ss + transition){
+      // dusk transition
+      const t = (h - (ss - transition)) / (2*transition);
+      top = mixColor(PALETTE.day, PALETTE.night, Math.min(t*1.1,1));
+      bottom = mixColor(PALETTE.dusk, PALETTE.night, Math.min(t,1));
+      phase = 'dusk';
+      dayFrac = Math.max(0, Math.min(1, 1-t));
+    } else {
+      top = PALETTE.night; bottom = mixColor(PALETTE.night, '#1a2140', 0.6);
+      phase = 'night';
+      dayFrac = 0;
+    }
+
+    // storm darkens everything
+    if(activeCondition() === 'storm'){
+      top = mixColor(top, PALETTE.stormClr, 0.6);
+      bottom = mixColor(bottom, PALETTE.stormClr, 0.55);
+    } else if(activeCondition() === 'rain' || activeCondition() === 'clouds' || activeCondition() === 'snow'){
+      top = mixColor(top, PALETTE.stormClr, 0.28);
+      bottom = mixColor(bottom, PALETTE.stormClr, 0.22);
+    }
+
+    return {top, bottom, phase, h, sr, ss};
+  }
+
+  /* celestial arc: sun across day span, moon across night span */
+  function drawCelestialArc(sky){
+    const h = sky.h, sr = sky.sr, ss = sky.ss;
+    const marginX = W*0.12;
+    const arcW = W - marginX*2;
+    const arcTopY = H*0.14;
+    const arcBotY = H*0.62;
+
+    let frac, isSun;
+    if(h >= sr && h <= ss){
+      frac = (h - sr) / (ss - sr);
+      isSun = true;
+    } else {
+      // night: map post-sunset -> pre-sunrise across 0..1
+      let nightLen = (24 - ss) + sr;
+      let t = h > ss ? (h - ss) : (h + 24 - ss);
+      frac = t / nightLen;
+      isSun = false;
+    }
+    frac = Math.max(0, Math.min(1, frac));
+
+    // arc: x from marginX to W-marginX, y follows an inverted parabola (peak at frac=0.5)
+    const x = marginX + arcW*frac;
+    const peak = Math.sin(Math.PI * frac); // 0 at edges, 1 at middle
+    const y = arcBotY - (arcBotY-arcTopY)*peak;
+
+    // faint arc guide line
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let i=0;i<=40;i++){
+      const f = i/40;
+      const px = marginX + arcW*f;
+      const py = arcBotY - (arcBotY-arcTopY)*Math.sin(Math.PI*f);
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    if(isSun){
+      // sun glow
+      const grad = ctx.createRadialGradient(x,y,0,x,y,70);
+      grad.addColorStop(0,'rgba(255,224,153,0.9)');
+      grad.addColorStop(1,'rgba(255,224,153,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x,y,70,0,Math.PI*2); ctx.fill();
+
+      ctx.fillStyle = '#FFE7B0';
+      ctx.beginPath(); ctx.arc(x,y,20,0,Math.PI*2); ctx.fill();
+    } else {
+      const grad = ctx.createRadialGradient(x,y,0,x,y,40);
+      grad.addColorStop(0,'rgba(230,236,255,0.55)');
+      grad.addColorStop(1,'rgba(230,236,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x,y,40,0,Math.PI*2); ctx.fill();
+
+      ctx.fillStyle = '#E9EDFB';
+      ctx.beginPath(); ctx.arc(x,y,14,0,Math.PI*2); ctx.fill();
+      // crescent shadow
+      ctx.fillStyle = mixColor(sky.top,'#000000',0);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath(); ctx.arc(x+6,y-4,12,0,Math.PI*2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /* ---------- particles ---------- */
+  let stars = [], raindrops = [], snowflakes = [], clouds = [];
+
+  function initParticles(){
+    stars = Array.from({length: 90}, () => ({
+      x: Math.random()*W, y: Math.random()*H*0.7,
+      r: Math.random()*1.4+0.3,
+      tw: Math.random()*Math.PI*2
+    }));
+    raindrops = Array.from({length: 220}, () => ({
+      x: Math.random()*W, y: Math.random()*H,
+      len: Math.random()*16+10,
+      speed: Math.random()*6+9,
+      drift: Math.random()*1.2-0.6
+    }));
+    snowflakes = Array.from({length: 140}, () => ({
+      x: Math.random()*W, y: Math.random()*H,
+      r: Math.random()*2.6+1.4,
+      speed: Math.random()*1+0.5,
+      drift: Math.random()*0.6-0.3,
+      phase: Math.random()*Math.PI*2
+    }));
+    clouds = Array.from({length: 6}, (_,i) => ({
+      x: Math.random()*W, y: H*0.1 + Math.random()*H*0.28,
+      scale: Math.random()*0.7+0.7,
+      speed: Math.random()*0.15+0.06,
+      dir: i%2===0?1:-1
+    }));
+  }
+
+  function drawCloud(cx, cy, scale, alpha){
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#E7ECF5';
+    const puffs = [[0,0,42],[36,-10,32],[-36,-8,30],[64,4,26],[-62,6,24],[20,14,34],[-20,14,30]];
+    puffs.forEach(([dx,dy,r]) => {
+      ctx.beginPath();
+      ctx.arc(cx+dx*scale, cy+dy*scale, r*scale, 0, Math.PI*2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawStars(sky, alphaMul){
+    if(sky.phase !== 'night') return;
+    stars.forEach(s => {
+      s.tw += 0.02;
+      const a = (0.5 + 0.5*Math.sin(s.tw)) * 0.9 * alphaMul;
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+    });
+  }
+
+  function drawRain(){
+    ctx.strokeStyle = 'rgba(200,220,255,0.55)';
+    ctx.lineWidth = 1.4;
+    raindrops.forEach(d => {
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x + d.drift*4, d.y + d.len);
+      ctx.stroke();
+      d.y += d.speed;
+      d.x += d.drift;
+      if(d.y > H){ d.y = -20; d.x = Math.random()*W; }
+    });
+  }
+
+  function drawSnow(){
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    snowflakes.forEach(f => {
+      f.phase += 0.02;
+      ctx.beginPath();
+      ctx.arc(f.x + Math.sin(f.phase)*8, f.y, f.r, 0, Math.PI*2);
+      ctx.fill();
+      f.y += f.speed;
+      if(f.y > H){ f.y = -10; f.x = Math.random()*W; }
+    });
+  }
+
+  function drawClouds(cover){
+    clouds.forEach(c => {
+      drawCloud(c.x, c.y, c.scale, cover);
+      c.x += c.speed*c.dir;
+      if(c.dir>0 && c.x - 100*c.scale > W) c.x = -100*c.scale;
+      if(c.dir<0 && c.x + 100*c.scale < 0) c.x = W + 100*c.scale;
+    });
+  }
+
+  let lightning = { t: 0, active:false, next: 120+Math.random()*200 };
+  function drawStorm(){
+    drawRain();
+    lightning.t++;
+    if(lightning.t > lightning.next){
+      lightning.active = true;
+      lightning.t = 0;
+      lightning.next = 150 + Math.random()*260;
+    }
+    if(lightning.active){
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(0,0,W,H);
+      lightning.active = false;
+    }
+  }
+
+  function render(){
+    const sky = skyModel();
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0, sky.top);
+    grad.addColorStop(1, sky.bottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,H);
+
+    drawStars(sky, 1);
+    drawCelestialArc(sky);
+
+    const cond = activeCondition();
+    if(cond === 'clouds'){
+      drawClouds(0.55);
+    } else if(cond === 'rain'){
+      drawClouds(0.4);
+      drawRain();
+    } else if(cond === 'snow'){
+      drawClouds(0.35);
+      drawSnow();
+    } else if(cond === 'storm'){
+      drawClouds(0.5);
+      drawStorm();
+    }
+    // 'clear' -> nothing extra
+
+    requestAnimationFrame(render);
+  }
+
+  resize();
+  render();
+
+  /* ---------- narration ---------- */
+  const onairBtn = document.getElementById('onair');
+  const onairLabel = document.getElementById('onairLabel');
+  const transcriptEl = document.getElementById('transcript');
+
+  function buildScript(){
+    const now = new Date();
+    const h = now.getHours();
+    const timeOfDay = h < 5 ? 'the middle of the night' : h < 12 ? 'this morning' : h < 17 ? 'this afternoon' : h < 21 ? 'this evening' : 'tonight';
+    const cond = activeCondition();
+    const tempPhrase = state.tempC != null ? `${state.tempC} degrees` : 'a mild temperature, running in demo mode';
+
+    const condPhrases = {
+      clear: "skies are clear and open, with nothing but blue or starlight overhead",
+      clouds: "a blanket of soft cloud cover is drifting through, keeping things a little muted",
+      rain: "steady rain is moving through the area, so keep an umbrella close by",
+      snow: "snow is falling gently, dusting everything in white",
+      storm: "a storm system is rolling in with lightning in the mix, so it's a good time to stay indoors",
+    };
+
+    return `Good ${timeOfDay}. Here's your live weather update. Right now it's ${tempPhrase}, and ${condPhrases[cond]}. That's the forecast — stay safe out there, and we'll check back in soon.`;
+  }
+
+  let speaking = false;
+  onairBtn.addEventListener('click', () => {
+    if(speaking){
+      speechSynthesis.cancel();
+      return;
+    }
+    if(!('speechSynthesis' in window)){
+      transcriptEl.textContent = "Speech playback isn't supported in this browser, but here's the forecast: " + buildScript();
+      transcriptEl.classList.add('show');
+      setTimeout(()=>transcriptEl.classList.remove('show'), 6000);
+      return;
+    }
+    const script = buildScript();
+    const utter = new SpeechSynthesisUtterance(script);
+    utter.rate = 0.98;
+    utter.pitch = 1.0;
+
+    utter.onstart = () => {
+      speaking = true;
+      onairBtn.classList.add('speaking');
+      onairLabel.textContent = 'ON AIR — Stop';
+      transcriptEl.textContent = script;
+      transcriptEl.classList.add('show');
+    };
+    utter.onend = utter.onerror = () => {
+      speaking = false;
+      onairBtn.classList.remove('speaking');
+      onairLabel.textContent = 'ON AIR — Play Forecast';
+      transcriptEl.classList.remove('show');
+    };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utter);
+  });
+
+})();
+</script>
+</body>
+</html>
